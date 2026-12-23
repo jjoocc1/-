@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>حاسبة الفواتير - لوحة مخصصة</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --accent: #10b981;
+    --accent-hover: #059669;
+    --op: #3b82f6;
+    --danger: #ef4444;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin-inline: auto;
+  }
+  .summary-bar {
+    background: var(--card); padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .total-box .label { font-size: 12px; color: var(--muted); }
+  .total-box .amount { font-size: 24px; font-weight: 800; color: var(--accent); direction: ltr; text-align: right; }
+  .pieces-box { text-align: left; }
+  .pieces-box .count { font-size: 18px; font-weight: 700; }
+  .pieces-box .label { font-size: 12px; color: var(--muted); }
+
+  .actions {
+    display: flex; gap: 8px; padding: 8px 12px; background: #162032; border-bottom: 1px solid var(--border);
+  }
+  .btn-sm {
+    flex: 1; padding: 8px; border: none; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: var(--card); color: var(--text); border: 1px solid var(--border);
+  }
+  .btn-sm.copy { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border-color: rgba(59, 130, 246, 0.3); }
+  .btn-sm.clear { background: rgba(239, 68, 68, 0.15); color: #f87171; border-color: rgba(239, 68, 68, 0.3); }
+
+  .tape {
+    flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .empty-state { margin: auto; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .item-row {
+    background: var(--card); padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .item-info { display: flex; align-items: center; gap: 10px; }
+  .item-index {
+    background: #0f172a; color: var(--muted); font-size: 12px; width: 24px; height: 24px;
+    border-radius: 6px; display: grid; place-items: center; font-weight: 700;
+  }
+  .item-math { font-size: 15px; font-weight: 600; direction: ltr; }
+  .item-right { display: flex; align-items: center; gap: 10px; }
+  .item-subtotal { font-size: 16px; font-weight: 700; color: var(--accent); direction: ltr; }
+  .del-btn { background: transparent; border: none; color: var(--danger); font-size: 17px; cursor: pointer; padding: 2px 6px; }
+
+  .calc-display {
+    background: #0b1120; padding: 10px 16px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; min-height: 54px;
+  }
+  .calc-hint { font-size: 12px; color: var(--muted); }
+  .calc-expr { font-size: 22px; font-weight: 700; direction: ltr; }
+
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 58px);
+    gap: 8px;
+    padding: 10px;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    direction: ltr;
+  }
+  .key {
+    border: none; border-radius: 12px; font-size: 21px; font-weight: 700;
+    background: #0f172a; color: var(--text); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .key:active { transform: scale(0.96); background: #1e293b; }
+  .key.fn { background: rgba(239, 68, 68, 0.16); color: #f87171; font-size: 18px; }
+  .key.op { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+  .key.mul-tall {
+    grid-column: 4; grid-row: 1 / 3;
+    background: rgba(59, 130, 246, 0.28); color: #93c5fd; font-size: 28px;
+  }
+  .key.zero-wide {
+    grid-column: 1 / 3; grid-row: 5;
+  }
+  .key.dot-key {
+    grid-column: 3; grid-row: 5;
+  }
+  .key.add-tall {
+    grid-column: 4; grid-row: 3 / 6;
+    background: var(--accent); color: #064e3b; font-size: 16px; line-height: 1.3; text-align: center; padding: 6px;
+  }
+  .toast {
+    position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+    background: var(--accent); color: #064e3b; padding: 8px 16px; border-radius: 20px;
+    font-weight: 700; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast">تم نسخ الفاتورة!</div>
+
+<div class="summary-bar">
+  <div class="total-box">
+    <div class="label">الإجمالي الكلي للفاتورة</div>
+    <div class="amount" id="grandTotal">0</div>
+  </div>
+  <div class="pieces-box">
+    <div class="count" id="totalQty">0</div>
+    <div class="label">إجمالي العدد/القطع</div>
+  </div>
+</div>
+
+<div class="actions">
+  <button class="btn-sm copy" onclick="copyInvoice()">📋 نسخ للواتساب</button>
+  <button class="btn-sm clear" onclick="clearAll()">🗑️ فاتورة جديدة</button>
+</div>
+
+<div class="tape" id="tapeList"></div>
+
+<div class="calc-display">
+  <div class="calc-hint" id="stepHint">اكتب تعبير أو عدد × سعر</div>
+  <div class="calc-expr" id="exprDisplay">0</div>
+</div>
+
+<div class="keypad">
+  <button class="key fn" onclick="clearCurrent()">C</button>
+  <button class="key fn" onclick="backspace()">⌫</button>
+  <button class="key op" onclick="pressToken('%')">%</button>
+  <button class="key mul-tall" onclick="pressToken('*')">×</button>
+
+  <button class="key" onclick="pressToken('7')">7</button>
+  <button class="key" onclick="pressToken('8')">8</button>
+  <button class="key" onclick="pressToken('9')">9</button>
+
+  <button class="key" onclick="pressToken('4')">4</button>
+  <button class="key" onclick="pressToken('5')">5</button>
+  <button class="key" onclick="pressToken('6')">6</button>
+  <button class="key add-tall" onclick="commitItem()">إضافة<br>وجمع<br>=</button>
+
+  <button class="key" onclick="pressToken('1')">1</button>
+  <button class="key" onclick="pressToken('2')">2</button>
+  <button class="key" onclick="pressToken('3')">3</button>
+
+  <button class="key zero-wide" onclick="pressToken('0')">0</button>
+  <button class="key dot-key" onclick="pressToken('.')">.</button>
+</div>
+
+<script>
+  let items = [];
+  try { items = JSON.parse(localStorage.getItem('invoice_items_v2') || '[]'); } catch (e) { items = []; }
+  let expr = '';
+
+  function renderDisplay() {
+    const el = document.getElementById('exprDisplay');
+    const shown = expr.replace(/\*/g, '×');
+    el.textContent = shown || '0';
+  }
+
+  function pressToken(t) {
+    if (t === '%' && !expr) return;
+    expr += t;
+    renderDisplay();
+  }
+
+  function backspace() {
+    expr = expr.slice(0, -1);
+    renderDisplay();
+  }
+
+  function clearCurrent() {
+    expr = '';
+    renderDisplay();
+  }
+
+  function safeEval(raw) {
+    const normalized = raw.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+    if (!/^[0-9+\-*/().\s]+$/.test(normalized)) return null;
+    const val = Function('"use strict"; return (' + normalized + ')')();
+    return (typeof val === 'number' && Number.isFinite(val)) ? val : null;
+  }
+
+  function commitItem() {
+    if (!expr.trim()) return;
+    const val = safeEval(expr);
+    if (val === null) {
+      alert('تأكد من كتابة العملية بشكل صحيح');
+      return;
+    }
+    const mulMatch = expr.match(/^(\d+(?:\.\d+)?)\*(\d+(?:\.\d+)?)$/);
+    const qty = mulMatch ? parseFloat(mulMatch[1]) : 0;
+    const total = Math.round(val * 100) / 100;
+    items.push({ raw: expr.replace(/\*/g, '×'), qty, total });
+    try { localStorage.setItem('invoice_items_v2', JSON.stringify(items)); } catch (e) {}
+    expr = '';
+    renderDisplay();
+    renderTape();
+  }
+
+  function deleteItem(i) {
+    items.splice(i, 1);
+    try { localStorage.setItem('invoice_items_v2', JSON.stringify(items)); } catch (e) {}
+    renderTape();
+  }
+
+  function clearAll() {
+    if (!items.length) return;
+    items = [];
+    try { localStorage.removeItem('invoice_items_v2'); } catch (e) {}
+    renderTape();
+  }
+
+  function renderTape() {
+    const tape = document.getElementById('tapeList');
+    let grand = 0, qtySum = 0;
+    if (!items.length) {
+      tape.innerHTML = '<div class="empty-state">اكتب مثلاً <b>5×120</b> ثم اضغط <b>إضافة وجمع</b></div>';
+    } else {
+      tape.innerHTML = items.map((it, idx) => {
+        grand += it.total;
+        qtySum += it.qty || 0;
+        return `<div class="item-row">
+          <div class="item-info"><div class="item-index">${idx + 1}</div><div class="item-math">${it.raw}</div></div>
+          <div class="item-right"><div class="item-subtotal">${it.total.toLocaleString('en-US')}</div><button class="del-btn" onclick="deleteItem(${idx})">✕</button></div>
+        </div>`;
+      }).join('');
+      tape.scrollTop = tape.scrollHeight;
+    }
+    document.getElementById('grandTotal').textContent = (Math.round(grand * 100) / 100).toLocaleString('en-US');
+    document.getElementById('totalQty').textContent = (Math.round(qtySum * 100) / 100).toLocaleString('en-US');
+  }
+
+  function copyInvoice() {
+    if (!items.length) return;
+    let grand = 0;
+    const lines = ['*الفاتورة:*', ...items.map((it, i) => { grand += it.total; return `${i+1}) ${it.raw} = ${it.total}`; })];
+    lines.push(`*الإجمالي: ${grand.toLocaleString('en-US')}*`);
+    navigator.clipboard?.writeText(lines.join('\n'));
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 1800);
+  }
+
+  renderTape();
+  renderDisplay();
+</script>
+</body>
+</html>
